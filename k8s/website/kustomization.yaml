@@ -4,4 +4,4 @@ resources: [website.yaml]
 images:
   - name: website
     newName: ghcr.io/cn2450-netizen/cal-tech-website
-    newTag: "1.0.1"   # <-- the tag shown by the GitHub build
+    newTag: "1.0.2"   # <-- the tag shown by the GitHub build
