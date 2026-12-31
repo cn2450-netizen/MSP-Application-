@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: website, namespace: cal-tech, labels: {app: website}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: website}}
+  template:
+    metadata: {labels: {app: website}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys: [pod-template-hash]
+          labelSelector: {matchLabels: {app: website}}
+      securityContext: {runAsNonRoot: true, runAsUser: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: web
+          image: website
+          ports: [{name: http, containerPort: 8080}]
+          lifecycle: {preStop: {sleep: {seconds: 10}}}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, initialDelaySeconds: 15, periodSeconds: 20}
+          resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: website, namespace: cal-tech}
+spec:
+  selector: {app: website}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: website, namespace: cal-tech}
+spec:
+  endpointSelector: {matchLabels: {app: website}}
+  ingress:
+    - fromEntities: [ingress, host]
+      toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: website, namespace: cal-tech}
+spec:
+  parentRefs:
+    - {name: ingress-vip-01, namespace: ingress, sectionName: caltech-apex}
+    - {name: ingress-vip-01, namespace: ingress, sectionName: caltech-wildcard}
+  hostnames: ["caltechnologysolutions.com", "www.caltechnologysolutions.com"]
+  rules: [{backendRefs: [{name: website, port: 80}]}]
