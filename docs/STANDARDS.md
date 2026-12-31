@@ -17,7 +17,7 @@ Last reviewed: 2026-12-30. Review again every 12 months, and whenever a cipher o
 
 ## 2. Code
 
-1. Apps, services and jobs must be TypeScript in strict mode. The Windows agent is Go, so it can use a FIPS-validated module and one signed program. PowerShell is used only for small tasks on Windows, SQL only for the database.
+1. Apps, services and jobs must be TypeScript in strict mode. The Windows agent, and the agent gateway, backup gateway and key service, are Go, so they can use its FIPS-validated module and share code. PowerShell is used only for small tasks on Windows, SQL only for the database.
 2. Shared code must live in one library. Files are never copied between apps.
 3. Each thing on screen must have one component: one button, one table, one set of status colors.
 4. Words on screen must be plain English and say what happened and what to do next.
@@ -75,7 +75,7 @@ If a TLS 1.2 exception is approved, it may use only `ECDHE-ECDSA-AES256-GCM-SHA3
 
 Never allowed: ChaCha20-Poly1305, plain X25519, CBC ciphers, RC4, DES, 3DES, export or anonymous ciphers, RSA key exchange, MD5, SHA-1 signatures. ChaCha20 and X25519 are strong, but they are not FIPS-approved for this use.
 
-- Traffic that carries customer data must be decrypted only by a server using a validated module. The cluster's gateway passes it through still encrypted.
+- Traffic that carries customer data must be decrypted only by a server using a validated module. The cluster's gateway passes it through still encrypted. These addresses must not overlap a name the gateway opens itself, because Cilium 1.20 then drops both.
 - Connections inside the cluster that carry customer data must also use TLS under these rules.
 - Traffic between workers must use IPsec with AES-256-GCM, not WireGuard. It is an extra layer on top of TLS.
 - Certificate checks must never be turned off, in agents or in services.
@@ -119,8 +119,8 @@ These parts are not covered by a validated module today. Each must be closed or 
 |---|---|---|
 | Worker drives (LUKS) | Done by the Linux kernel in Talos, which we have found no certificate for | Sensitive fields and backups are already encrypted by a validated module before they reach the drive |
 | Kubernetes, Talos and the cluster's own traffic | The free builds do not turn on FIPS mode | Talos Enterprise is a paid option. Otherwise treat the cluster as untrusted for customer data: it is encrypted before it gets there |
-| MeshCentral agent | Carries its own encryption library, with no certificate we have found | Decide before choosing the remote tool: accept it, wrap it, or pick another tool |
-| Backup program | restic uses Poly1305 and scrypt, which are not approved | Test Kopia, which offers AES-256-GCM, built with the validated Go module |
+| Remote control | MeshCentral's agent carries its own encryption library, with no certificate we have found | Run sessions through our own agent's connection, which uses the validated Go module. MeshCentral only as an accepted gap |
+| Backup program | restic uses Poly1305 and scrypt, which are not approved | Test Kopia, built with the validated Go module and set to `AES256-GCM-HMAC-SHA256`, `HMAC-SHA256` hashing and `pbkdf2-sha256-600000` keys. Its defaults for the last two are not FIPS-approved |
 
 ## 5. Healthcare
 
