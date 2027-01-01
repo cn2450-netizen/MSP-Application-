@@ -146,6 +146,26 @@ After=msp-data.service
 DROPIN
 
 systemctl daemon-reload
+# Docker must not start before the VM has the address the services listen on (BIND_ADDR).
+# Otherwise they fail with "cannot assign requested address", and Docker does not retry.
+cat > /usr/local/sbin/msp-wait-address <<WAIT
+#!/bin/sh
+addr="\$(sed -n 's/^BIND_ADDR=//p' ${MNT}/app/.env 2>/dev/null | tr -d "\"' ")"
+case "\$addr" in ""|127.*|0.0.0.0) exit 0;; esac
+i=0
+while [ \$i -lt 60 ]; do
+  ip -4 addr show | grep -qF "inet \$addr/" && exit 0
+  i=\$((i+1)); sleep 2
+done
+echo "address \$addr did not appear within 2 minutes" >&2
+exit 0
+WAIT
+chmod 0755 /usr/local/sbin/msp-wait-address
+cat > /etc/systemd/system/docker.service.d/20-msp-address.conf <<'DROPIN'
+[Service]
+ExecStartPre=/usr/local/sbin/msp-wait-address
+DROPIN
+systemctl daemon-reload
 systemctl enable msp-data.service docker.service >/dev/null 2>&1
 systemctl start msp-data.service
 mountpoint -q "$MNT" || { echo "mount of $MNT failed" >&2; exit 1; }
